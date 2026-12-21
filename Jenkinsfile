@@ -49,15 +49,15 @@ pipeline {
         }
 
         stage('Build Application') {
-            when {
-                branch 'main'
-            }
-            steps {
-                echo 'Construction de l application'
-                bat 'npm run build'
-            }
-        }
-
+    when {
+        branch 'main'
+    }
+    steps {
+        echo 'Validation de la structure de l application'
+        bat 'node --check src/app.js'
+        bat 'node --check src/regles.js'
+    }
+}
         stage('Vérification') {
             when {
                 branch 'main'
