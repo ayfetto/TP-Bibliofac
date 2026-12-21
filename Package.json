@@ -1,0 +1,38 @@
+{
+  "name": "bibliofac",
+  "version": "1.0.0",
+  "description": "API de gestion des emprunts de la bibliothèque universitaire",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "lint": "eslint src tests",
+    "test": "jest --coverage --ci"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0",
+    "jest": "^29.7.0",
+    "jest-junit": "^16.0.0",
+    "supertest": "^7.0.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "reporters": [
+      "default",
+      ["jest-junit", {
+        "outputDirectory": "reports",
+        "outputName": "junit.xml"
+      }]
+    ],
+    "coverageReporters": ["text", "lcov", "cobertura"],
+    "coverageThreshold": {
+      "global": {
+        "lines": 90
+      }
+    }
+  }
+}
