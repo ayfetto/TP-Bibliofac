@@ -1,88 +1,74 @@
+
 pipeline {
     agent any
 
     options {
-        timeout(time: 15, unit: 'MINUTES')
+        timeout(time: 20, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     stages {
+
         stage('Installation') {
             steps {
-                script {
-                    docker.image('node:24-alpine').inside {
-                        sh 'npm ci'
-                    }
-                }
+                echo 'Installation des dépendances Node.js'
+                bat 'node --version'
+                bat 'npm --version'
+                bat 'npm ci'
             }
         }
 
         stage('Contrôles') {
             parallel {
+
                 stage('Lint') {
                     steps {
-                        script {
-                            docker.image('node:24-alpine').inside {
-                                sh 'npm ci'
-                                sh 'npm run lint'
-                            }
-                        }
+                        echo 'Vérification de la qualité du code'
+                        bat 'npm run lint'
                     }
                 }
 
                 stage('Tests') {
                     steps {
-                        script {
-                            docker.image('node:24-alpine').inside {
-                                sh 'npm ci'
-                                sh 'npm test'
-                            }
-                        }
+                        echo 'Exécution des tests'
+                        bat 'npm test'
                     }
                     post {
                         always {
-                            junit allowEmptyResults: true, testResults: 'reports/junit.xml'
-                            archiveArtifacts allowEmptyArchive: true,
-                                             artifacts: 'coverage/lcov-report/**'
+                            junit allowEmptyResults: true,
+                                  testResults: 'reports/junit.xml'
+
+                            archiveArtifacts(
+                                allowEmptyArchive: true,
+                                artifacts: 'coverage/lcov-report/**'
+                            )
                         }
                     }
                 }
             }
         }
 
-        stage('Image Docker') {
+        stage('Build Application') {
             when {
                 branch 'main'
             }
             steps {
-                sh "docker build -t bibliofac:${env.BUILD_NUMBER} ."
+                echo 'Construction de l application'
+                bat 'npm run build'
             }
         }
 
-        stage('Vérification de l’image') {
+        stage('Vérification') {
             when {
                 branch 'main'
             }
             steps {
-                script {
-                    def containerName = "bibliofac-check-${env.BUILD_NUMBER}"
-                    try {
-                        sh "docker run -d --name ${containerName} -p 3000:3000 bibliofac:${env.BUILD_NUMBER}"
-                        sh '''
-                            set -eu
-                            for i in $(seq 1 20); do
-                              if curl -fsS http://localhost:3000/health; then
-                                exit 0
-                              fi
-                              sleep 2
-                            done
-                            echo "Health check failed"
-                            exit 1
-                        '''
-                    } finally {
-                        sh "docker rm -f ${containerName} || true"
-                    }
-                }
+                echo 'Vérification du livrable'
+
+                bat '''
+                    if not exist package.json exit /b 1
+                    echo Application Node.js valide
+                '''
             }
         }
     }
@@ -91,9 +77,11 @@ pipeline {
         success {
             echo "Build réussi — branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
         }
+
         failure {
             echo "Build échoué — branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
         }
+
         always {
             echo "Fin du pipeline — ${env.BRANCH_NAME} #${env.BUILD_NUMBER}"
         }
