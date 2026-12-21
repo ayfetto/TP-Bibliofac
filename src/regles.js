@@ -5,7 +5,7 @@ const PENALITE_PAR_JOUR = 2;     // pénalité de retard en dirhams par jour
 
 function peutEmprunter(nbEmpruntsEnCours) {
   // Défaut volontaire de l'énoncé : à corriger à l'étape 6.
-  return nbEmpruntsEnCours <= MAX_EMPRUNTS;
+  return nbEmpruntsEnCours < MAX_EMPRUNTS;
 }
 
 function dateRetour(dateEmprunt) {
