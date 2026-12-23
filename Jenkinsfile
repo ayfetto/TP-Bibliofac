@@ -3,34 +3,32 @@ pipeline {
     agent any
 
     options {
-        timeout(time: 20, unit: 'MINUTES')
+        timeout(time: 15, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     stages {
-
         stage('Installation') {
             steps {
-                echo 'Installation des dépendances Node.js'
+                echo 'Installation des dependances Node.js'
                 bat 'node --version'
                 bat 'npm --version'
                 bat 'npm ci'
             }
         }
 
-        stage('Contrôles') {
+        stage('Controles') {
             parallel {
-
                 stage('Lint') {
                     steps {
-                        echo 'Vérification de la qualité du code'
+                        echo 'Verification de la qualite du code'
                         bat 'npm run lint'
                     }
                 }
 
                 stage('Tests') {
                     steps {
-                        echo 'Exécution des tests'
+                        echo 'Execution des tests'
                         bat 'npm test'
                     }
                     post {
@@ -48,40 +46,46 @@ pipeline {
             }
         }
 
-        stage('Build Application') {
-    when {
-        branch 'main'
-    }
-    steps {
-        echo 'Validation de la structure de l application'
-        bat 'node --check src/app.js'
-        bat 'node --check src/regles.js'
-    }
-}
-        stage('Vérification') {
+        stage('Docker Diagnostic') {
+            steps {
+                echo 'Checking Jenkins access to Docker'
+
+                bat 'whoami'
+                bat 'where docker'
+
+                script {
+                    def engineStatus = bat(
+                        returnStatus: true,
+                        script: 'docker version'
+                    )
+
+                    if (engineStatus != 0) {
+                        error('Jenkins cannot communicate with Docker Engine')
+                    }
+
+                    echo 'Docker Engine is accessible from Jenkins'
+                }
+            }
+        }
+
+        stage('Verification') {
             when {
                 branch 'main'
             }
             steps {
-                echo 'Vérification du livrable'
-
-                bat '''
-                    if not exist package.json exit /b 1
-                    echo Application Node.js valide
-                '''
+                bat 'node --check src/app.js'
+                bat 'node --check src/regles.js'
             }
         }
     }
 
     post {
         success {
-            echo "Build réussi — branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
+            echo "Build reussi — branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
         }
-
         failure {
-            echo "Build échoué — branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
+            echo "Build echoue — branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
         }
-
         always {
             echo "Fin du pipeline — ${env.BRANCH_NAME} #${env.BUILD_NUMBER}"
         }
