@@ -106,72 +106,77 @@ pipeline {
             }
         }
 
-        
-script {
-    def dockerExe = 'C:\\Users\\User\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        stage('Docker Container Test') {
+            when {
+                branch 'main'
+            }
+            steps {
+                script {
+                    def dockerExe = 'C:\\Users\\User\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
 
-    echo 'Demarrage du conteneur de validation'
+                    echo 'Demarrage du conteneur de validation'
 
-    bat "\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine run -d --name ${env.DOCKER_CONTAINER} -p 3000:3000 ${env.DOCKER_IMAGE}"
+                    bat "\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine run -d --name ${env.DOCKER_CONTAINER} -p 3000:3000 ${env.DOCKER_IMAGE}"
 
-    def httpStatus = 1
+                    def httpStatus = 1
 
-    for (int attempt = 1; attempt <= 15; attempt++) {
-        httpStatus = bat(
-            returnStatus: true,
-            script: '@curl.exe --fail --silent --show-error http://127.0.0.1:3000/health'
-        )
+                    for (int attempt = 1; attempt <= 15; attempt++) {
+                        httpStatus = bat(
+                            returnStatus: true,
+                            script: '@curl.exe --fail --silent --show-error http://127.0.0.1:3000/health'
+                        )
 
-        if (httpStatus == 0) {
-            break
-        }
+                        if (httpStatus == 0) {
+                            break
+                        }
 
-        echo "API pas encore disponible - tentative ${attempt}/15"
-        sleep time: 2, unit: 'SECONDS'
-    }
+                        echo "API pas encore disponible - tentative ${attempt}/15"
+                        sleep time: 2, unit: 'SECONDS'
+                    }
 
-    if (httpStatus != 0) {
-        error('Echec du Health Check HTTP')
-    }
+                    if (httpStatus != 0) {
+                        error('Echec du Health Check HTTP')
+                    }
 
-    def response = bat(
-        returnStdout: true,
-        script: '@curl.exe --fail --silent http://127.0.0.1:3000/health'
-    ).trim()
+                    def response = bat(
+                        returnStdout: true,
+                        script: '@curl.exe --fail --silent http://127.0.0.1:3000/health'
+                    ).trim()
 
-    echo "Reponse API : ${response}"
+                    echo "Reponse API : ${response}"
 
-    if (!response.contains('"status":"ok"')) {
-        error('Reponse API invalide')
-    }
+                    if (!response.contains('"status":"ok"')) {
+                        error('Reponse API invalide')
+                    }
 
-    def healthStatus = ''
+                    def healthStatus = ''
 
-    for (int attempt = 1; attempt <= 20; attempt++) {
-        healthStatus = bat(
-            returnStdout: true,
-            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine inspect --format={{.State.Health.Status}} ${env.DOCKER_CONTAINER}"
-        ).trim()
+                    for (int attempt = 1; attempt <= 20; attempt++) {
+                        healthStatus = bat(
+                            returnStdout: true,
+                            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine inspect --format={{.State.Health.Status}} ${env.DOCKER_CONTAINER}"
+                        ).trim()
 
-        echo "Docker Health Status : ${healthStatus}"
+                        echo "Docker Health Status : ${healthStatus}"
 
-        if (healthStatus == 'healthy') {
-            break
-        }
+                        if (healthStatus == 'healthy') {
+                            break
+                        }
 
-        if (healthStatus == 'unhealthy') {
-            error('Docker Health Check signale unhealthy')
-        }
+                        if (healthStatus == 'unhealthy') {
+                            error('Docker Health Check signale unhealthy')
+                        }
 
-        sleep time: 2, unit: 'SECONDS'
-    }
+                        sleep time: 2, unit: 'SECONDS'
+                    }
 
-    if (healthStatus != 'healthy') {
-        error("Conteneur non healthy : ${healthStatus}")
-    }
+                    if (healthStatus != 'healthy') {
+                        error("Conteneur non healthy : ${healthStatus}")
+                    }
 
-    echo 'Validation Docker et API reussie'
-}
+                    echo 'Validation Docker et API reussie'
+                }
+            }
 
             post {
                 always {
@@ -182,12 +187,12 @@ script {
 
                         bat(
                             returnStatus: true,
-                            script: "\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine stop ${env.DOCKER_CONTAINER}"
+                            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine stop ${env.DOCKER_CONTAINER}"
                         )
 
                         bat(
                             returnStatus: true,
-                            script: "\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine rm -f ${env.DOCKER_CONTAINER}"
+                            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine rm -f ${env.DOCKER_CONTAINER}"
                         )
                     }
                 }
