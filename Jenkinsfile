@@ -47,26 +47,36 @@ pipeline {
         }
 
         stage('Docker Diagnostic') {
-            steps {
-                echo 'Checking Jenkins access to Docker'
+    steps {
+        echo 'Checking Docker access from Jenkins LocalSystem'
 
-                bat 'whoami'
-                bat 'where docker'
+        bat 'whoami'
 
-                script {
-                    def engineStatus = bat(
-                        returnStatus: true,
-                        script: 'docker version'
-                    )
+        script {
+            def dockerExe = 'C:\\Users\\User\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
 
-                    if (engineStatus != 0) {
-                        error('Jenkins cannot communicate with Docker Engine')
-                    }
+            def cliStatus = bat(
+                returnStatus: true,
+                script: "\"${dockerExe}\" --version"
+            )
 
-                    echo 'Docker Engine is accessible from Jenkins'
-                }
+            if (cliStatus != 0) {
+                error('Docker CLI is not accessible from Jenkins')
             }
+
+            def engineStatus = bat(
+                returnStatus: true,
+                script: "\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine version"
+            )
+
+            if (engineStatus != 0) {
+                error('Jenkins cannot connect to Docker Desktop Engine')
+            }
+
+            echo 'Docker CLI and Engine are accessible from Jenkins'
         }
+    }
+}
 
         stage('Verification') {
             when {
