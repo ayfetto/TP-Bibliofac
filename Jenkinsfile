@@ -110,20 +110,50 @@ pipeline {
             when {
                 branch 'main'
             }
+
             steps {
                 script {
                     def dockerExe = 'C:\\Users\\User\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+                    def dockerHost = '-H npipe:////./pipe/dockerDesktopLinuxEngine'
 
-                    echo 'Demarrage du conteneur de validation'
+                    echo 'Preparation du conteneur de validation'
 
-                    bat "\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine run -d --name ${env.DOCKER_CONTAINER} -p 3000:3000 ${env.DOCKER_IMAGE}"
+                    // Remove a potentially stale container from this build.
+                    bat(
+                        returnStatus: true,
+                        script: "@\"${dockerExe}\" ${dockerHost} rm -f ${env.DOCKER_CONTAINER}"
+                    )
 
+                    echo 'Demarrage avec attribution automatique du port hote'
+
+                    // Docker dynamically allocates an available host port.
+                    bat "\"${dockerExe}\" ${dockerHost} run -d --name ${env.DOCKER_CONTAINER} -p 127.0.0.1::3000 ${env.DOCKER_IMAGE}"
+
+                    // Retrieve the dynamically allocated host port.
+                    def portMapping = bat(
+                        returnStdout: true,
+                        script: "@\"${dockerExe}\" ${dockerHost} port ${env.DOCKER_CONTAINER} 3000/tcp"
+                    ).trim()
+
+                    echo "Mapping Docker : ${portMapping}"
+
+                    def hostPort = portMapping.tokenize(':')[-1].trim()
+
+                    if (!(hostPort ==~ /[0-9]+/)) {
+                        error("Port Docker invalide : ${portMapping}")
+                    }
+
+                    def healthUrl = "http://127.0.0.1:${hostPort}/health"
+
+                    echo "URL de validation : ${healthUrl}"
+
+                    // HTTP health check with retry.
                     def httpStatus = 1
 
                     for (int attempt = 1; attempt <= 15; attempt++) {
                         httpStatus = bat(
                             returnStatus: true,
-                            script: '@curl.exe --fail --silent --show-error http://127.0.0.1:3000/health'
+                            script: "@curl.exe --fail --silent --show-error \"${healthUrl}\""
                         )
 
                         if (httpStatus == 0) {
@@ -138,9 +168,10 @@ pipeline {
                         error('Echec du Health Check HTTP')
                     }
 
+                    // Validate API response.
                     def response = bat(
                         returnStdout: true,
-                        script: '@curl.exe --fail --silent http://127.0.0.1:3000/health'
+                        script: "@curl.exe --fail --silent \"${healthUrl}\""
                     ).trim()
 
                     echo "Reponse API : ${response}"
@@ -149,12 +180,13 @@ pipeline {
                         error('Reponse API invalide')
                     }
 
+                    // Validate Docker health status.
                     def healthStatus = ''
 
                     for (int attempt = 1; attempt <= 20; attempt++) {
                         healthStatus = bat(
                             returnStdout: true,
-                            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine inspect --format={{.State.Health.Status}} ${env.DOCKER_CONTAINER}"
+                            script: "@\"${dockerExe}\" ${dockerHost} inspect --format={{.State.Health.Status}} ${env.DOCKER_CONTAINER}"
                         ).trim()
 
                         echo "Docker Health Status : ${healthStatus}"
@@ -182,17 +214,13 @@ pipeline {
                 always {
                     script {
                         def dockerExe = 'C:\\Users\\User\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+                        def dockerHost = '-H npipe:////./pipe/dockerDesktopLinuxEngine'
 
                         echo 'Nettoyage du conteneur de test'
 
                         bat(
                             returnStatus: true,
-                            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine stop ${env.DOCKER_CONTAINER}"
-                        )
-
-                        bat(
-                            returnStatus: true,
-                            script: "@\"${dockerExe}\" -H npipe:////./pipe/dockerDesktopLinuxEngine rm -f ${env.DOCKER_CONTAINER}"
+                            script: "@\"${dockerExe}\" ${dockerHost} rm -f ${env.DOCKER_CONTAINER}"
                         )
                     }
                 }
@@ -204,9 +232,11 @@ pipeline {
         success {
             echo "Build reussi - branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
         }
+
         failure {
             echo "Build echoue - branche : ${env.BRANCH_NAME}, build : ${env.BUILD_NUMBER}"
         }
+
         always {
             echo "Fin du pipeline - ${env.BRANCH_NAME} #${env.BUILD_NUMBER}"
         }
